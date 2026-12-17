@@ -153,18 +153,112 @@ export async function fetchIntervalsDashboard(
   }
 }
 
+/** Pobiera zaplanowane treningi i wykonane aktywności z kalendarza Intervals.icu. */
+export async function fetchIntervalsCalendar(
+  oldest: string,
+  newest: string
+): Promise<
+  | { ok: true; events: IntervalsEventItem[]; activities: IntervalsActivity[] }
+  | { ok: false; error: string }
+> {
+  const creds = getIntervalsCredentials();
+  if (!creds) return { ok: false, error: 'Najpierw połącz Intervals.icu kluczem API.' };
+  const headers = authHeaders(creds);
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const [evRes, actRes] = await Promise.all([
+      fetch(athleteUrl(creds, `/events?oldest=${oldest}&newest=${newest}`), { headers }),
+      fetch(athleteUrl(creds, `/activities?oldest=${oldest}&newest=${today}`), { headers }),
+    ]);
+    if (!evRes.ok) return { ok: false, error: `Intervals.icu: HTTP ${evRes.status} przy pobieraniu kalendarza.` };
+    const events = (await evRes.json()) as IntervalsEventItem[];
+    const activities = actRes.ok ? ((await actRes.json()) as IntervalsActivity[]) : [];
+    return {
+      ok: true,
+      events: Array.isArray(events) ? events : [],
+      activities: Array.isArray(activities) ? activities : [],
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Brak połączenia z Intervals.icu.' };
+  }
+}
+
+const STRENGTH_TYPES = ['WeightTraining', 'Workout', 'Yoga', 'Pilates'];
+
+/**
+ * Zamienia treningi z Intervals.icu na wydarzenia kalendarza VeloLab.
+ * Trening jest „wykonany”, gdy Intervals.icu sparował go z aktywnością
+ * albo tego dnia jest aktywność tego samego rodzaju.
+ */
+export function mapIntervalsWorkouts(
+  uid: string,
+  events: IntervalsEventItem[],
+  activities: IntervalsActivity[]
+): CalendarWorkoutEvent[] {
+  const usedActivities = new Set<string>();
+  const isRide = (t?: string) => !t || /ride/i.test(t);
+  const out: CalendarWorkoutEvent[] = [];
+
+  for (const e of events) {
+    if (e.category !== 'WORKOUT') continue;
+    const date = e.start_date_local.slice(0, 10);
+    const strength = Boolean(e.type && STRENGTH_TYPES.includes(e.type));
+
+    let act: IntervalsActivity | undefined;
+    if (e.paired_activity_id) act = activities.find((a) => String(a.id) === String(e.paired_activity_id));
+    if (!act) {
+      act = activities.find(
+        (a) =>
+          !usedActivities.has(String(a.id)) &&
+          a.start_date_local.slice(0, 10) === date &&
+          (strength ? !isRide(a.type) : isRide(a.type))
+      );
+    }
+    if (act) usedActivities.add(String(act.id));
+
+    const movingMin = e.moving_time ? Math.round(e.moving_time / 60) : act ? Math.round(act.moving_time / 60) : 60;
+    out.push({
+      id: `icu_${e.id}`,
+      ownerId: uid,
+      source: 'intervals',
+      intervalsEventId: String(e.id),
+      date,
+      title: e.name || (strength ? 'Trening siłowy' : 'Trening'),
+      type: strength ? 'trex' : 'cycling',
+      category: 'intervals',
+      durationMin: Math.min(480, Math.max(5, movingMin)),
+      targetTss: Math.round(e.icu_training_load ?? 0),
+      status: act ? 'completed' : 'planned',
+      intervalsDescription: e.description ? e.description.slice(0, 4000) : undefined,
+      completedActivity: act
+        ? {
+            id: String(act.id),
+            name: act.name,
+            movingMin: Math.round(act.moving_time / 60),
+            load: act.icu_training_load ? Math.round(act.icu_training_load) : undefined,
+            np: act.icu_weighted_avg_watts ? Math.round(act.icu_weighted_avg_watts) : undefined,
+            avgHr: act.average_heartrate ? Math.round(act.average_heartrate) : undefined,
+          }
+        : undefined,
+    });
+  }
+  return out;
+}
+
 export async function pushEventsToIntervalsIcu(
   events: CalendarWorkoutEvent[],
   workouts: TrainerWorkout[]
 ): Promise<{ ok: boolean; count: number; error?: string }> {
   const payload = events
-    .filter((ev) => ev.type === 'cycling')
+    .filter((ev) => ev.type === 'cycling' && ev.source !== 'intervals')
     .map((ev) => {
       const matched = workouts.find((w) => w.id === ev.workoutId);
       const description = matched
         ? exportWorkoutToIntervalsDescription(matched)
         : ev.notes || `Trening kolarski ${ev.durationMin} min`;
       return {
+        // external_id pozwala Intervals.icu zaktualizować ten sam trening zamiast tworzyć kopię
+        external_id: `velolab_${ev.id}`,
         start_date_local: `${ev.date}T18:00:00`,
         category: 'WORKOUT',
         type: 'VirtualRide',

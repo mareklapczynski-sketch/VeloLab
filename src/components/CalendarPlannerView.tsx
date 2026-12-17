@@ -50,6 +50,9 @@ interface CalendarPlannerViewProps {
   onRequestGoogleFetch: () => Promise<void>;
   onPushToIntervals: (eventsToSync: CalendarWorkoutEvent[]) => Promise<void>;
   ftpWatts: number;
+  onPullFromIntervals: () => Promise<void>;
+  pullingIntervals: boolean;
+  lastIntervalsSync: string | null;
   intervalsActivities?: IntervalsActivity[];
   intervalsEvents?: IntervalsEventItem[];
 }
@@ -92,6 +95,9 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
   onRequestGoogleFetch,
   onPushToIntervals,
   ftpWatts,
+  onPullFromIntervals,
+  pullingIntervals,
+  lastIntervalsSync,
   intervalsActivities = [],
   intervalsEvents = [],
 }) => {
@@ -170,7 +176,11 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
       arr.push(item);
       map.set(date, arr);
     };
+    const attached = new Set(
+      [...eventsByDate.values()].flat().map((ev) => ev.completedActivity?.id).filter(Boolean) as string[]
+    );
     for (const a of intervalsActivities) {
+      if (attached.has(String(a.id))) continue;
       const date = a.start_date_local.slice(0, 10);
       const load = a.icu_training_load ? ` · ${Math.round(a.icu_training_load)} TSS` : '';
       const watts = a.icu_weighted_avg_watts ? ` · NP ${Math.round(a.icu_weighted_avg_watts)} W` : '';
@@ -181,8 +191,11 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
         kind: 'done',
       });
     }
+    // Plan z Intervals.icu jest importowany do kalendarza (synchronizacja),
+    // więc tu pokazujemy go tylko, jeśli jeszcze nie został pobrany.
+    const importedIds = new Set([...eventsByDate.values()].flat().map((ev) => ev.intervalsEventId));
     for (const e of intervalsEvents) {
-      if (e.category !== 'WORKOUT') continue;
+      if (e.category !== 'WORKOUT' || importedIds.has(String(e.id))) continue;
       const date = e.start_date_local.slice(0, 10);
       // jeśli ten dzień ma już trening kolarski w VeloLab, nie dublujemy wpisu
       if ((eventsByDate.get(date) || []).some((ev) => ev.type === 'cycling')) continue;
@@ -281,7 +294,23 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
           {intervalsConfigured && (
             <button
               type="button"
-              onClick={() => onPushToIntervals(upcomingEvents)}
+              onClick={() => onPullFromIntervals()}
+              disabled={pullingIntervals}
+              title={
+                lastIntervalsSync
+                  ? `Ostatnia synchronizacja: ${new Date(lastIntervalsSync).toLocaleString('pl-PL')}`
+                  : 'Pobierz treningi z Intervals.icu'
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50 transition-colors whitespace-nowrap"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${pullingIntervals ? 'animate-spin' : ''}`} />
+              <span>{pullingIntervals ? 'Pobieranie...' : 'Pobierz z Intervals.icu'}</span>
+            </button>
+          )}
+          {intervalsConfigured && (
+            <button
+              type="button"
+              onClick={() => onPushToIntervals(upcomingEvents.filter((e) => e.source !== 'intervals'))}
               disabled={syncingIntervals || upcomingEvents.length === 0}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap"
             >
@@ -447,6 +476,7 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                           {ev.durationMin}m · {ev.targetTss} TSS
                         </span>
                         {ev.strengthSession && <span>Sesja {ev.strengthSession}</span>}
+                        {ev.source === 'intervals' && <span className="text-violet-700">Intervals</span>}
                       </div>
                     </button>
                   ))}
@@ -510,6 +540,43 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
 
             {(() => {
               const planDay = getPlanDay(selectedEvent.planDayId);
+              if (selectedEvent.source === 'intervals') {
+                const act = selectedEvent.completedActivity;
+                return (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 font-medium">
+                        Z kalendarza Intervals.icu
+                      </span>
+                      <span className="font-mono-tabular text-slate-600">
+                        Plan: {selectedEvent.durationMin} min
+                        {selectedEvent.targetTss ? ` · ${selectedEvent.targetTss} TSS` : ''}
+                      </span>
+                    </div>
+                    {act && (
+                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
+                        <div className="font-semibold">✓ Wykonano: {act.name}</div>
+                        <div className="font-mono-tabular mt-0.5">
+                          {act.movingMin} min
+                          {act.load ? ` · ${act.load} TSS` : ''}
+                          {act.np ? ` · NP ${act.np} W` : ''}
+                          {act.avgHr ? ` · śr. tętno ${act.avgHr}` : ''}
+                        </div>
+                      </div>
+                    )}
+                    {selectedEvent.intervalsDescription ? (
+                      <pre className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 whitespace-pre-wrap font-mono-tabular leading-relaxed max-h-72 overflow-y-auto">
+                        {selectedEvent.intervalsDescription}
+                      </pre>
+                    ) : (
+                      <p className="text-xs text-slate-500">Brak opisu kroków w Intervals.icu.</p>
+                    )}
+                    <p className="text-[11px] text-slate-500">
+                      Zmiany treningu rób w Intervals.icu – przy kolejnej synchronizacji nadpiszą wersję w VeloLab.
+                    </p>
+                  </div>
+                );
+              }
               if (selectedEvent.strengthExercises && selectedEvent.strengthExercises.length > 0) {
                 return (
                   <div className="space-y-2">

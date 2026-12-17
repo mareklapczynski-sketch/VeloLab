@@ -10,6 +10,7 @@ import { ProfileView } from './components/ProfileView';
 import { TrexModuleView } from './components/TrexModuleView';
 import { WorkoutLibraryView } from './components/WorkoutLibraryView';
 import {
+  applyCalendarChanges,
   createCalendarEvent,
   createTrexLog,
   deleteCalendarEvent,
@@ -35,6 +36,9 @@ import {
   markStudio260Imported,
 } from './services/studio260Import';
 import {
+  fetchIntervalsCalendar,
+  getIntervalsCredentials,
+  mapIntervalsWorkouts,
   fetchIntervalsDashboard,
   IntervalsDashboardResponse,
   pushEventsToIntervalsIcu,
@@ -174,10 +178,6 @@ export default function App() {
     [showToast]
   );
 
-  useEffect(() => {
-    void loadWorkspaceData({ uid: LOCAL_USER_ID });
-    void loadIntervals();
-  }, [loadWorkspaceData, loadIntervals]);
 
   const handleSaveWorkout = async (workout: TrainerWorkout, isNew: boolean) => {
     const withOwner = { ...workout, ownerId: user.uid };
@@ -299,6 +299,101 @@ export default function App() {
       },
     });
   };
+
+  const [lastIntervalsSync, setLastIntervalsSync] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem('velolab.intervalsLastSync');
+    } catch {
+      return null;
+    }
+  });
+  const [pullingIntervals, setPullingIntervals] = useState(false);
+
+  /**
+   * Pobiera treningi z kalendarza Intervals.icu (60 dni wstecz, 120 dni naprzód).
+   * Intervals.icu jest źródłem prawdy: w dni, w które ma trening rowerowy, zastępuje
+   * treningi rowerowe z planu Studio260; usunięte w Intervals znikają też tutaj.
+   */
+  const handleSyncFromIntervals = useCallback(
+    async (silent = false) => {
+      if (!getIntervalsCredentials()) {
+        if (!silent) showToast('err', 'Najpierw połącz Intervals.icu kluczem API (zakładka Garmin i Dane → Intervals.icu).');
+        return;
+      }
+      setPullingIntervals(true);
+      try {
+        const from = new Date();
+        from.setDate(from.getDate() - 60);
+        const to = new Date();
+        to.setDate(to.getDate() + 120);
+        const oldest = from.toISOString().slice(0, 10);
+        const newest = to.toISOString().slice(0, 10);
+        const res = await fetchIntervalsCalendar(oldest, newest);
+        if (!res.ok) {
+          if (!silent) showToast('err', res.error);
+          return;
+        }
+        const pulled = mapIntervalsWorkouts(user.uid, res.events, res.activities);
+        const current = await fetchCalendarEvents(user.uid);
+        const pulledIds = new Set(pulled.map((e) => e.id));
+        const rideDates = new Set(pulled.filter((e) => e.type === 'cycling').map((e) => e.date));
+        const strengthDates = new Set(pulled.filter((e) => e.type === 'trex').map((e) => e.date));
+
+        const deleteIds = current
+          .filter((e) => {
+            if (e.date < oldest || e.date > newest) return false;
+            // trening z Intervals, którego już tam nie ma
+            if (e.source === 'intervals') return !pulledIds.has(e.id);
+            // trening z planu Studio260 w dniu, w którym Intervals ma swój trening tego rodzaju
+            if (e.planDayId) {
+              return e.type === 'cycling' ? rideDates.has(e.date) : strengthDates.has(e.date);
+            }
+            return false;
+          })
+          .map((e) => e.id);
+
+        // zachowaj ręcznie ustawiony status „pominięty”
+        const prevById = new Map(current.map((e) => [e.id, e]));
+        const upserts = pulled.map((e) =>
+          e.status === 'planned' && prevById.get(e.id)?.status === 'skipped'
+            ? { ...e, status: 'skipped' as const }
+            : e
+        );
+
+        const all = await applyCalendarChanges(user.uid, upserts, deleteIds);
+        setCalendarEvents(all);
+        const stamp = new Date().toISOString();
+        setLastIntervalsSync(stamp);
+        try {
+          window.localStorage.setItem('velolab.intervalsLastSync', stamp);
+        } catch {
+          // ignore
+        }
+        if (!silent) {
+          const done = pulled.filter((e) => e.status === 'completed').length;
+          showToast(
+            'ok',
+            `Pobrano ${pulled.length} treningów z Intervals.icu (${done} wykonanych)${
+              deleteIds.length ? `, zastąpiono/usunięto ${deleteIds.length} lokalnych` : ''
+            }.`
+          );
+        }
+      } finally {
+        setPullingIntervals(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  useEffect(() => {
+    void (async () => {
+      await loadWorkspaceData({ uid: LOCAL_USER_ID });
+      void loadIntervals();
+      // automatyczna synchronizacja treningów z Intervals.icu przy starcie
+      await handleSyncFromIntervals(true);
+    })();
+  }, [loadWorkspaceData, loadIntervals, handleSyncFromIntervals]);
 
   const handlePushToIntervals = async (eventsToSync: CalendarWorkoutEvent[]) => {
     setSyncingIntervals(true);
@@ -510,6 +605,9 @@ export default function App() {
             onRequestGoogleSync={() => undefined}
             onRequestGoogleFetch={async () => undefined}
             onPushToIntervals={handlePushToIntervals}
+            onPullFromIntervals={() => handleSyncFromIntervals(false)}
+            pullingIntervals={pullingIntervals}
+            lastIntervalsSync={lastIntervalsSync}
             ftpWatts={activeProfile.ftpWatts}
             intervalsActivities={intervalsData?.activities || []}
             intervalsEvents={intervalsData?.events || []}
@@ -569,7 +667,10 @@ export default function App() {
                 calendarEvents={calendarEvents}
                 intervalsData={intervalsData}
                 loading={loadingIntervals}
-                onRefresh={loadIntervals}
+                onRefresh={async () => {
+                  await loadIntervals();
+                  await handleSyncFromIntervals(true);
+                }}
                 onUpdateFtpWeightFromIntervals={async (ftpWatts, weightKg) => {
                   const nextProfile: Omit<AthleteProfile, 'uid'> = {
                     ...activeProfile,

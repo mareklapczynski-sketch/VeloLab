@@ -122,6 +122,19 @@ export interface CalendarWorkoutEvent {
   strengthSession?: 'A' | 'B';
   /** Ćwiczenia z planera siłowego (id z src/data/strengthLibrary.ts + dawkowanie). */
   strengthExercises?: Array<{ exerciseId: string; prescription: string }>;
+  /** 'intervals' = trening pobrany z kalendarza Intervals.icu (źródło prawdy). */
+  source?: 'intervals';
+  /** Pełny opis/kroki treningu z Intervals.icu. */
+  intervalsDescription?: string;
+  /** Wykonana aktywność sparowana z treningiem (Intervals.icu). */
+  completedActivity?: {
+    id: string;
+    name: string;
+    movingMin: number;
+    load?: number;
+    np?: number;
+    avgHr?: number;
+  };
 }
 
 export interface IntervalsActivity {
@@ -166,6 +179,8 @@ export interface IntervalsEventItem {
   description?: string;
   icu_training_load?: number;
   moving_time?: number;
+  paired_activity_id?: string | null;
+  external_id?: string | null;
 }
 
 export type TrexBandColor = 'yellow' | 'green' | 'red' | 'blue' | 'black';

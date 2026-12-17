@@ -251,6 +251,27 @@ export async function saveGeneratedPlanAndEvents(
   writeJson('calendarEvents', [...byId.values()]);
 }
 
+/** Zbiorczy zapis: dodaje/aktualizuje wydarzenia i usuwa wskazane – jednym zapisem. */
+export async function applyCalendarChanges(
+  uid: string,
+  upserts: CalendarWorkoutEvent[],
+  deleteIds: string[]
+): Promise<CalendarWorkoutEvent[]> {
+  const del = new Set(deleteIds.map(sanitizeId));
+  const byId = new Map(
+    readList<CalendarWorkoutEvent>('calendarEvents')
+      .filter((e) => !del.has(e.id))
+      .map((e) => [e.id, e])
+  );
+  for (const ev of upserts) {
+    const n = normalizeEvent(uid, ev);
+    byId.set(n.id, n);
+  }
+  const all = [...byId.values()].sort((a, b) => a.date.localeCompare(b.date));
+  writeJson('calendarEvents', all);
+  return all;
+}
+
 export async function createCalendarEvent(uid: string, ev: CalendarWorkoutEvent): Promise<void> {
   upsert<CalendarWorkoutEvent>('calendarEvents', normalizeEvent(uid, ev));
 }
