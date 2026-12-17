@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, Dumbbell, Link2, Target } from 'lucide-react';
 import {
   bandForWeek,
+  getExerciseGif,
   STRENGTH_EXERCISES,
   STRENGTH_SESSION_TITLES,
   StrengthSessionKey,
@@ -34,15 +35,27 @@ export const StrengthSessionGuide: React.FC<StrengthSessionGuideProps> = ({
       <ol className="space-y-2">
         {exercises.map((ex, idx) => {
           const isOpen = openId === ex.id;
+          const gif = getExerciseGif(ex.id);
           return (
             <li key={ex.id} className="border border-slate-200 rounded-lg bg-white overflow-hidden">
               <button
                 type="button"
                 onClick={() => setOpenId(isOpen ? null : ex.id)}
-                className="w-full flex items-start justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-slate-50"
+                className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-slate-50"
                 aria-expanded={isOpen}
               >
-                <div className="min-w-0">
+                {gif && (
+                  <img
+                    src={gif.thumbUrl}
+                    alt=""
+                    loading="lazy"
+                    className="w-12 h-12 rounded-md bg-white border border-slate-100 object-contain shrink-0"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-slate-900">
                     {ex.name.replace(/^\d+\.\s*/, `${idx + 1}. `)}
                   </div>
@@ -59,7 +72,20 @@ export const StrengthSessionGuide: React.FC<StrengthSessionGuideProps> = ({
 
               {isOpen && (
                 <div className="px-3.5 pb-3.5 space-y-3 text-xs text-slate-700 border-t border-slate-100">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3">
+                  {gif && (
+                    <figure className="pt-3 flex flex-col items-center">
+                      <img
+                        src={gif.gifUrl}
+                        alt={`Animacja ćwiczenia: ${ex.name.replace(/^\d+\.\s*/, '')}`}
+                        loading="lazy"
+                        className="w-full max-w-xs aspect-square object-contain bg-white rounded-lg border border-slate-100"
+                      />
+                      <figcaption className="mt-1.5 text-[11px] text-slate-500 text-center max-w-sm">
+                        {gif.note ? `${gif.note} ` : ''}Animacja: ExerciseGymGifsDB
+                      </figcaption>
+                    </figure>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     <div className="flex gap-2">
                       <Link2 className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                       <span>

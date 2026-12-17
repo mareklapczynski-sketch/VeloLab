@@ -91,6 +91,47 @@ export const PLAN_DAYS: PlanDay[] = [
   {"id": "w16-sat", "week": 16, "date": "2027-01-30", "dayLabel": "Weekend • 30–31.01", "type": "test", "title": "FINAŁOWY TEST FTP (CEL: 260 W)", "durationMin": 50, "cadence": "85–95 RPM", "summary": "Finałowy Ramp Test lub Test 20-minutowy w MyWhoosh. Zadbaj o sen, nawodnienie, węglowodany i mocny nawiew!", "warmup": "Wbudowana w procedurę testową MyWhoosh.", "cooldown": "10 min bardzo luźnego kręcenia po teście.", "tss": 60, power: (_ftp: number) => "CEL: 260 W (3,10 W/kg przy 84 kg)"},
 ];
 
+// Animacje ćwiczeń z bazy ExerciseGymGifsDB (github.com/JahelCuadrado/ExerciseGymGifsDB),
+// wczytywane z CDN jsDelivr i przypięte do konkretnej wersji repozytorium.
+// Pliki nie są kopiowane do tego repozytorium – prawa do GIF-ów należą do ich autorów.
+const GIF_DB_BASE =
+  'https://cdn.jsdelivr.net/gh/JahelCuadrado/ExerciseGymGifsDB@f6d16e977fbee3c04295311c44cb8374ca8ff182/';
+
+const EXERCISE_GIFS: Record<string, { path: string; note?: string }> = {
+  bulgarian: { path: 'quads/band-single-leg-split-squat' },
+  hamstring: {
+    path: 'hamstrings/lever-lying-leg-curl',
+    note: 'Animacja pokazuje maszynę – ruch ten sam, u Ciebie opór daje guma przy kostkach.',
+  },
+  pallof: { path: 'abs/band-horizontal-pallof-press' },
+  hipflexor: {
+    path: 'abs/cable-reverse-crunch',
+    note: 'Animacja z wyciągiem – u Ciebie guma zaczepiona przy podłodze, kolana przyciągasz do klatki.',
+  },
+  kickback: { path: 'glutes/cable-standing-hip-extension' },
+  row: {
+    path: 'upper-back/resistance-band-seated-straight-back-row',
+    note: 'Animacja na siedząco – w planie wykonujesz ten sam ruch stojąc.',
+  },
+  chestpress: {
+    path: 'pectorals/lever-standing-chest-press',
+    note: 'Animacja na maszynie – u Ciebie stoisz w wykroku tyłem do drzwi z gumą.',
+  },
+  skier: { path: 'lats/cable-pushdown-straight-arm-v-2' },
+};
+
+export function getExerciseGif(
+  exerciseId: string
+): { gifUrl: string; thumbUrl: string; note?: string } | null {
+  const g = EXERCISE_GIFS[exerciseId];
+  if (!g) return null;
+  return {
+    gifUrl: `${GIF_DB_BASE}${g.path}.gif`,
+    thumbUrl: `${GIF_DB_BASE}${g.path}.thumb.webp`,
+    note: g.note,
+  };
+}
+
 export function getPlanDay(id: string | undefined): PlanDay | undefined {
   return id ? PLAN_DAYS.find((d) => d.id === id) : undefined;
 }
