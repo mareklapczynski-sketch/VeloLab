@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "AthleteProfile": {
+      "title": "AthleteProfile",
+      "description": "Road cyclist profile, height, weight, gender, FTP, HR zones, form, goal preferences, and sync settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["mezczyzna", "kobieta", "inne"] },
+        "heightCm": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "birthYear": { "type": "number" },
+        "ftpWatts": { "type": "number" },
+        "maxHr": { "type": "number" },
+        "restingHr": { "type": "number" },
+        "vo2max": { "type": "number" },
+        "formLevel": { "type": "string", "enum": ["poczatkujacy", "sredniozaawansowany", "zaawansowany", "wyczynowy"] },
+        "primaryGoal": { "type": "string", "enum": ["ftp", "gran_fondo", "wyscig", "gory", "czasowka", "baza"] },
+        "weeklyFrequency": { "type": "number" },
+        "preferredDays": { "type": "array" },
+        "autoSyncGoogleCalendar": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "weightKg", "ftpWatts", "formLevel", "primaryGoal", "weeklyFrequency", "preferredDays", "autoSyncGoogleCalendar", "createdAt", "updatedAt"]
+    },
+    "GarminDailyHealth": {
+      "title": "GarminDailyHealth",
+      "description": "Daily health and recovery metrics synced from Garmin Connect (API, export files, or Intervals wellness).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "sleepHours": { "type": "number" },
+        "deepSleepMin": { "type": "number" },
+        "remSleepMin": { "type": "number" },
+        "lightSleepMin": { "type": "number" },
+        "sleepScore": { "type": "number" },
+        "restingHr": { "type": "number" },
+        "hrvMs": { "type": "number" },
+        "bodyBatteryHigh": { "type": "number" },
+        "bodyBatteryLow": { "type": "number" },
+        "bodyBatteryCharged": { "type": "number" },
+        "stressAvg": { "type": "number" },
+        "steps": { "type": "number" },
+        "activeMinutes": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "vo2max": { "type": "number" },
+        "source": { "type": "string", "enum": ["garmin_api", "garmin_file", "intervals_garmin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "source", "createdAt", "updatedAt"]
+    },
+    "TrainerWorkout": {
+      "title": "TrainerWorkout",
+      "description": "Structured indoor smart-trainer cycling workout with interval blocks.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["recovery", "endurance", "tempo", "sweetspot", "threshold", "vo2max", "anaerobic"] },
+        "durationMin": { "type": "number" },
+        "tss": { "type": "number" },
+        "intensityFactor": { "type": "number" },
+        "description": { "type": "string", "maxLength": 800 },
+        "intervals": { "type": "array" },
+        "isCustom": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "durationMin", "tss", "intensityFactor", "intervals", "isCustom", "createdAt", "updatedAt"]
+    },
+    "TrainingPlan": {
+      "title": "TrainingPlan",
+      "description": "Survey-generated multi-week road cycling and TREX training plan.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "goal": { "type": "string", "enum": ["ftp", "gran_fondo", "wyscig", "gory", "czasowka", "baza"] },
+        "weeksCount": { "type": "number" },
+        "frequencyPerWeek": { "type": "number" },
+        "startDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "ftpAtCreation": { "type": "number" },
+        "weightAtCreation": { "type": "number" },
+        "formLevel": { "type": "string", "enum": ["poczatkujacy", "sredniozaawansowany", "zaawansowany", "wyczynowy"] },
+        "includeTrex": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "goal", "weeksCount", "frequencyPerWeek", "startDate", "ftpAtCreation", "weightAtCreation", "formLevel", "includeTrex", "status", "createdAt", "updatedAt"]
+    },
+    "CalendarWorkoutEvent": {
+      "title": "CalendarWorkoutEvent",
+      "description": "Scheduled workout event in the athlete training calendar with optional Google Calendar / Intervals.icu sync IDs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "type": { "type": "string", "enum": ["cycling", "trex"] },
+        "category": { "type": "string", "maxLength": 40 },
+        "workoutId": { "type": "string", "maxLength": 128 },
+        "durationMin": { "type": "number" },
+        "targetTss": { "type": "number" },
+        "status": { "type": "string", "enum": ["planned", "completed", "skipped"] },
+        "googleCalendarEventId": { "type": "string", "maxLength": 200 },
+        "intervalsEventId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "title", "type", "category", "durationMin", "targetTss", "status", "createdAt", "updatedAt"]
+    },
+    "TrexSessionLog": {
+      "title": "TrexSessionLog",
+      "description": "Completed Neon Trex Sport resistance band strength session log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exerciseId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "exerciseName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "bandColors": { "type": "array" },
+        "totalResistanceKg": { "type": "number" },
+        "sets": { "type": "number" },
+        "reps": { "type": "number" },
+        "completedDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "exerciseId", "exerciseName", "bandColors", "totalResistanceKg", "sets", "reps", "completedDate", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/AthleteProfile" },
+      "description": "Private athlete profile and training parameters (PII isolated to owner)."
+    },
+    "/users/{userId}/healthLogs/{logId}": {
+      "schema": { "$ref": "#/entities/GarminDailyHealth" },
+      "description": "Private daily Garmin Connect / Intervals wellness health records owned by the athlete."
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/TrainerWorkout" },
+      "description": "Curated and custom indoor smart-trainer workouts owned by the athlete."
+    },
+    "/users/{userId}/plans/{planId}": {
+      "schema": { "$ref": "#/entities/TrainingPlan" },
+      "description": "Survey-generated training plans owned by the athlete."
+    },
+    "/users/{userId}/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CalendarWorkoutEvent" },
+      "description": "Scheduled workouts synchronized with Google Calendar and Intervals.icu."
+    },
+    "/users/{userId}/trexLogs/{logId}": {
+      "schema": { "$ref": "#/entities/TrexSessionLog" },
+      "description": "Completed TREX resistance band strength exercises."
+    }
+  }
+}

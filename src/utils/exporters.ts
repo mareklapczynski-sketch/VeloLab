@@ -1,0 +1,87 @@
+import { CalendarWorkoutEvent, TrainerWorkout } from '../types/training';
+
+export function exportWorkoutToZwo(workout: TrainerWorkout): string {
+  const segmentsXml = workout.intervals
+    .map((seg) => {
+      const power = (seg.powerPctFtp / 100).toFixed(2);
+      const cadence = seg.cadenceRpm ? ` Cadence="${seg.cadenceRpm}"` : '';
+      return `    <SteadyState Duration="${Math.max(10, Math.round(seg.durationSec))}" Power="${power}"${cadence} />`;
+    })
+    .join('\n');
+
+  const safeTitle = workout.title.replace(/[<>&"']/g, '');
+  const safeDesc = (workout.description || '').replace(/[<>&"']/g, '');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>VeloLab</author>
+  <name>${safeTitle}</name>
+  <description>${safeDesc}</description>
+  <sportType>bike</sportType>
+  <workout>
+${segmentsXml}
+  </workout>
+</workout_file>`;
+}
+
+export function exportWorkoutToIntervalsDescription(workout: TrainerWorkout): string {
+  return workout.intervals
+    .map((seg) => {
+      const mins = Math.floor(seg.durationSec / 60);
+      const secs = seg.durationSec % 60;
+      const durStr = secs === 0 ? `${mins}m` : `${mins > 0 ? `${mins}m` : ''}${secs}s`;
+      const cad = seg.cadenceRpm ? ` ${seg.cadenceRpm}rpm` : '';
+      return `- ${seg.label} ${durStr} ${seg.powerPctFtp}%${cad}`;
+    })
+    .join('\n');
+}
+
+function formatIcsDate(dateStr: string, hour = 18, min = 0): string {
+  const clean = dateStr.replace(/-/g, '');
+  const hh = String(hour).padStart(2, '0');
+  const mm = String(min).padStart(2, '0');
+  return `${clean}T${hh}${mm}00`;
+}
+
+export function exportEventsToIcs(events: CalendarWorkoutEvent[]): string {
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//VeloLab//Cycling Trainer & TREX//PL',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+  ];
+
+  for (const ev of events) {
+    const startHour = ev.type === 'trex' ? 19 : 18;
+    const endTotalMin = startHour * 60 + ev.durationMin;
+    const endHour = Math.floor(endTotalMin / 60) % 24;
+    const endMin = endTotalMin % 60;
+
+    const cleanSummary = ev.title.replace(/[\r\n]/g, ' ');
+    const cleanDesc = `${ev.notes || ''} | TSS: ${ev.targetTss} | Czas: ${ev.durationMin} min`.replace(/[\r\n]/g, ' ');
+
+    lines.push('BEGIN:VEVENT');
+    lines.push(`UID:${ev.id}@velolab.local`);
+    lines.push(`DTSTART:${formatIcsDate(ev.date, startHour, 0)}`);
+    lines.push(`DTEND:${formatIcsDate(ev.date, endHour, endMin)}`);
+    lines.push(`SUMMARY:${cleanSummary}`);
+    lines.push(`DESCRIPTION:${cleanDesc}`);
+    lines.push('END:VEVENT');
+  }
+
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
+export function triggerFileDownload(filename: string, content: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
