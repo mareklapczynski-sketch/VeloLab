@@ -1,1 +1,50 @@
+name: Buduj i publikuj stronę na GitHub Pages
 
+on:
+  # Uruchamiaj automatycznie po każdym pushu do gałęzi main
+  push:
+    branches: ["main"]
+  # Pozwala na ręczne uruchomienie z zakładki Actions
+  workflow_dispatch:
+
+# Uprawnienia potrzebne do publikacji na GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz kod z repozytorium
+        uses: actions/checkout@v4
+
+      - name: Skonfiguruj Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Zainstaluj zależności
+        run: npm ci
+
+      - name: Zbuduj projekt (kompilacja TS -> JS)
+        run: npm run build
+
+      - name: Przygotuj pliki do publikacji
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # Zmień 'dist' na 'build', jeśli Twój bundler tworzy inny folder
+          path: ./dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Opublikuj na GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
