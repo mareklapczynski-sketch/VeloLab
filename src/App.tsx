@@ -363,9 +363,17 @@ export default function App() {
           <button
             type="button"
             onClick={() => navigateToTab('kokpit')}
-            className="font-display text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            VeloLab
+            <img
+              src={`${import.meta.env.BASE_URL}favicon.svg`}
+              alt=""
+              aria-hidden="true"
+              width={32}
+              height={32}
+              className="w-8 h-8 shrink-0"
+            />
+            <span>VeloLab</span>
           </button>
 
           <nav className="flex items-center gap-4 sm:gap-6 overflow-x-auto min-w-0">
