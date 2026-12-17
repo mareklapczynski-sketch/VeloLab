@@ -243,7 +243,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between">
           <div className="h-48 overflow-hidden bg-slate-100">
             <img
-              src="/src/assets/images/trex_kit_showcase_1797504622188.jpg"
+              src={`${import.meta.env.BASE_URL}src/assets/images/trex_kit_showcase_1797504622188.jpg`}
               alt="Zestaw 5 ekspanderów oporowych Neon Trex Sport 4,6–22,8 kg z uchwytami, opaskami na kostki i kotwicą drzwiową"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"

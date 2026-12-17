@@ -129,7 +129,7 @@ export const SignedOutLanding: React.FC<SignedOutLandingProps> = ({
 
             <div className="lg:col-span-6 relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900 min-h-[340px]">
               <img
-                src="/src/assets/images/hero_cycling_studio_1797504621635.jpg"
+                src={`${import.meta.env.BASE_URL}src/assets/images/hero_cycling_studio_1797504621635.jpg`}
                 alt="Kolarz szosowy na trenażerze direct-drive w minimalistycznym studiu treningowym"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"

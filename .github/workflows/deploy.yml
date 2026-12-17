@@ -13,6 +13,11 @@ permissions:
   pages: write
   id-token: write
 
+# Tylko jedna publikacja naraz; nowsza nie przerywa trwającej
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,22 +25,27 @@ jobs:
       - name: Pobierz kod z repozytorium
         uses: actions/checkout@v4
 
-      - name: Skonfiguruj Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
+      # Projekt używa Bun (plik bun.lock), a nie npm (brak package-lock.json)
+      - name: Zainstaluj Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Zainstaluj zależności
-        run: npm ci
+        run: bun install --frozen-lockfile
 
-      - name: Zbuduj projekt (kompilacja TS -> JS)
-        run: npm run build
+      - name: Skonfiguruj GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Zbuduj projekt
+        # Strona działa pod adresem /<nazwa-repo>/, więc Vite musi znać tę ścieżkę bazową
+        run: bunx vite build --base="${{ steps.pages.outputs.base_path }}/"
+
+      - name: Fallback dla aplikacji SPA (odświeżanie podstron)
+        run: cp dist/index.html dist/404.html
 
       - name: Przygotuj pliki do publikacji
         uses: actions/upload-pages-artifact@v3
         with:
-          # Zmień 'dist' na 'build', jeśli Twój bundler tworzy inny folder
           path: ./dist
 
   deploy:
