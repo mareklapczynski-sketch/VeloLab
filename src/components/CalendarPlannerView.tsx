@@ -213,26 +213,12 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
             Kalendarz i Synchronizacja Treningów
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Modyfikuj daty, oznaczaj wykonane sesje oraz synchronizuj plan automatycznie z
-            Kalendarzem Google, Intervals.icu lub plikiem .ICS.
+            Modyfikuj daty, oznaczaj wykonane sesje oraz wysyłaj plan do Intervals.icu lub
+            eksportuj go plikiem .ICS (Kalendarz Google, Apple, Outlook).
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => onRequestGoogleSync(upcomingEvents)}
-            disabled={syncingGoogle || upcomingEvents.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50 transition-colors whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncingGoogle ? 'animate-spin' : ''}`} />
-            <span>
-              {syncingGoogle
-                ? 'Synchronizacja...'
-                : `Synchronizuj z Google (${upcomingEvents.length})`}
-            </span>
-          </button>
-
           {intervalsConfigured && (
             <button
               type="button"
@@ -399,49 +385,6 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
             );
           })}
         </div>
-      </div>
-
-      {/* Live Google Calendar Events Panel */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-display text-base font-bold text-slate-900">
-              Wydarzenia w Twoim Kalendarzu Google
-            </h3>
-            <p className="text-xs text-slate-600">
-              Bezpośredni podgląd zsynchronizowanych sesji z podstawowego kalendarza Google.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onRequestGoogleFetch}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg hover:bg-slate-50"
-          >
-            <CalendarIcon className="w-3.5 h-3.5" />
-            <span>{googleConnected ? 'Odśwież Kalendarz Google' : 'Połącz i pobierz'}</span>
-          </button>
-        </div>
-
-        {googleEvents.length === 0 ? (
-          <p className="text-xs text-slate-500">
-            {googleConnected
-              ? 'Brak nadchodzących wydarzeń w wybranym oknie czasowym lub kliknij „Odśwież Kalendarz Google”.'
-              : 'Kliknij „Połącz i pobierz” lub „Synchronizuj z Google”, aby wyświetlić wydarzenia z Kalendarza Google.'}
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {googleEvents.slice(0, 9).map((ge) => (
-              <div key={ge.id} className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <div className="text-xs font-mono-tabular text-slate-500">
-                  {(ge.start?.dateTime || ge.start?.date || '').slice(0, 16).replace('T', ' ')}
-                </div>
-                <div className="mt-0.5 text-xs font-semibold text-slate-900 truncate">
-                  {ge.summary}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Edit Event Modal */}

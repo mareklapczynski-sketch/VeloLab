@@ -138,9 +138,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <div className="mt-1 text-2xl font-bold font-mono-tabular text-emerald-600">
             {completedCount} + {trexLogs.length} TREX
           </div>
-          <div className="mt-1 text-xs text-slate-500">
-            Kalendarz Google: {googleConnected ? 'Połączony' : 'Gotowy do synchronizacji'}
-          </div>
         </div>
       </div>
 
@@ -218,7 +215,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               className="inline-flex items-center gap-1.5 text-slate-700 hover:text-orange-600 cursor-pointer"
             >
               <Calendar className="w-3.5 h-3.5" />
-              <span>Kalendarz i sync Google</span>
+              <span>Kalendarz treningów</span>
             </button>
             <button
               type="button"

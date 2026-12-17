@@ -25,24 +25,132 @@ export interface IntervalsDashboardResponse {
   events: IntervalsEventItem[];
 }
 
+const INTERVALS_BASE = 'https://intervals.icu/api/v1';
+const CREDENTIALS_STORAGE_KEY = 'velolab.intervalsCredentials';
+
+export interface IntervalsCredentials {
+  apiKey: string;
+  athleteId: string;
+}
+
+/** Klucz API jest przechowywany wyłącznie w tej przeglądarce (localStorage). */
+export function getIntervalsCredentials(): IntervalsCredentials | null {
+  try {
+    const raw = window.localStorage.getItem(CREDENTIALS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<IntervalsCredentials>;
+    if (!parsed.apiKey) return null;
+    return { apiKey: parsed.apiKey, athleteId: parsed.athleteId?.trim() || '0' };
+  } catch {
+    return null;
+  }
+}
+
+export function saveIntervalsCredentials(creds: IntervalsCredentials): void {
+  try {
+    window.localStorage.setItem(
+      CREDENTIALS_STORAGE_KEY,
+      JSON.stringify({ apiKey: creds.apiKey.trim(), athleteId: creds.athleteId.trim() || '0' })
+    );
+  } catch {
+    // localStorage niedostępny (np. tryb prywatny) – ignorujemy
+  }
+}
+
+export function clearIntervalsCredentials(): void {
+  try {
+    window.localStorage.removeItem(CREDENTIALS_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function authHeaders(creds: IntervalsCredentials): Record<string, string> {
+  return {
+    Authorization: `Basic ${btoa(`API_KEY:${creds.apiKey}`)}`,
+    Accept: 'application/json',
+  };
+}
+
+function athleteUrl(creds: IntervalsCredentials, suffix = ''): string {
+  return `${INTERVALS_BASE}/athlete/${encodeURIComponent(creds.athleteId)}${suffix}`;
+}
+
+/** Sprawdza klucz i zwraca nazwę zawodnika albo komunikat błędu. */
+export async function testIntervalsCredentials(
+  creds: IntervalsCredentials
+): Promise<{ ok: boolean; name?: string; error?: string }> {
+  try {
+    const res = await fetch(athleteUrl(creds), { headers: authHeaders(creds) });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, error: 'Nieprawidłowy klucz API lub ID zawodnika.' };
+    }
+    if (!res.ok) return { ok: false, error: `Intervals.icu zwrócił błąd HTTP ${res.status}.` };
+    const athlete = (await res.json()) as { name?: string };
+    return { ok: true, name: athlete.name };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? `Brak połączenia z Intervals.icu: ${err.message}` : 'Brak połączenia z Intervals.icu.',
+    };
+  }
+}
+
 export async function fetchIntervalsDashboard(
   oldest: string,
   newest: string
 ): Promise<IntervalsDashboardResponse> {
-  const res = await fetch(
-    `/api/intervals/dashboard?oldest=${encodeURIComponent(oldest)}&newest=${encodeURIComponent(newest)}`
-  );
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
+  const creds = getIntervalsCredentials();
+  if (!creds) {
+    return { configured: false, athlete: null, wellness: [], activities: [], events: [] };
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const headers = authHeaders(creds);
+  try {
+    const [athleteRes, wellnessRes, activitiesRes, eventsRes] = await Promise.all([
+      fetch(athleteUrl(creds), { headers }),
+      fetch(athleteUrl(creds, `/wellness?oldest=${oldest}&newest=${today}`), { headers }),
+      fetch(athleteUrl(creds, `/activities?oldest=${oldest}&newest=${today}`), { headers }),
+      fetch(athleteUrl(creds, `/events?oldest=${oldest}&newest=${newest}`), { headers }),
+    ]);
+
+    if (!athleteRes.ok) {
+      return {
+        configured: true,
+        error:
+          athleteRes.status === 401 || athleteRes.status === 403
+            ? 'Intervals.icu odrzucił klucz API. Sprawdź klucz i ID zawodnika.'
+            : `Błąd Intervals.icu (HTTP ${athleteRes.status}).`,
+        wellness: [],
+        activities: [],
+        events: [],
+      };
+    }
+
+    const [athlete, wellness, activities, events] = await Promise.all([
+      athleteRes.json(),
+      wellnessRes.ok ? wellnessRes.json() : [],
+      activitiesRes.ok ? activitiesRes.json() : [],
+      eventsRes.ok ? eventsRes.json() : [],
+    ]);
+
     return {
       configured: true,
-      error: body.error || `HTTP ${res.status}`,
+      athlete,
+      wellness: Array.isArray(wellness) ? wellness : [],
+      activities: Array.isArray(activities) ? activities : [],
+      events: Array.isArray(events) ? events : [],
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      error: err instanceof Error ? err.message : 'Nie udało się połączyć z Intervals.icu.',
       wellness: [],
       activities: [],
       events: [],
     };
   }
-  return (await res.json()) as IntervalsDashboardResponse;
 }
 
 export async function pushEventsToIntervalsIcu(
@@ -71,15 +179,34 @@ export async function pushEventsToIntervalsIcu(
     return { ok: false, count: 0, error: 'Brak treningów kolarskich do wysłania.' };
   }
 
-  const res = await fetch('/api/intervals/events', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ events: payload }),
-  });
+  const creds = getIntervalsCredentials();
+  if (!creds) {
+    return { ok: false, count: 0, error: 'Najpierw połącz Intervals.icu (klucz API w zakładce Intervals.icu).' };
+  }
+  if (payload.length > 60) {
+    return { ok: false, count: 0, error: 'Można wysłać maksymalnie 60 treningów naraz.' };
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(athleteUrl(creds, '/events/bulk?upsert=true'), {
+      method: 'POST',
+      headers: { ...authHeaders(creds), 'Content-Type': 'application/json' },
+      body: JSON.stringify(
+        payload.map((ev) => ({
+          ...ev,
+          name: String(ev.name).slice(0, 140),
+          description: String(ev.description || '').slice(0, 1500),
+        }))
+      ),
+    });
+  } catch (err) {
+    return { ok: false, count: 0, error: err instanceof Error ? err.message : 'Brak połączenia z Intervals.icu.' };
+  }
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    return { ok: false, count: 0, error: err.error || `HTTP ${res.status}` };
+    const errText = await res.text().catch(() => '');
+    return { ok: false, count: 0, error: `Intervals.icu: HTTP ${res.status} ${errText.slice(0, 200)}` };
   }
 
   return { ok: true, count: payload.length };

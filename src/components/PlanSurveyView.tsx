@@ -360,21 +360,6 @@ export const PlanSurveyView: React.FC<PlanSurveyViewProps> = ({
                 </span>
               </label>
 
-              <label className="flex items-center gap-3 text-sm text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={syncGoogleCalendar}
-                  onChange={(e) => {
-                    dirtyRef.current = true;
-                    setSyncGoogleCalendar(e.target.checked);
-                  }}
-                  className="w-4 h-4 accent-orange-600 rounded"
-                />
-                <span>
-                  Automatycznie zsynchronizuj wygenerowany plan z Kalendarzem Google{' '}
-                  {!googleCalendarConnected && '(wymaga autoryzacji po kliknięciu)'}
-                </span>
-              </label>
             </div>
           </div>
 

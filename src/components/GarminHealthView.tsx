@@ -332,7 +332,7 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
                 <span>Rozłącz</span>
               </button>
             </>
-          ) : (
+          ) : garminConfigured ? (
             <button
               type="button"
               onClick={handleConnectGarmin}
@@ -342,7 +342,7 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
               <Link2 className="w-3.5 h-3.5" />
               <span>{connecting ? 'Autoryzacja...' : 'Połącz konto Garmin Connect'}</span>
             </button>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -354,15 +354,12 @@ export const GarminHealthView: React.FC<GarminHealthViewProps> = ({
               Jak połączyć rzeczywiste dane zdrowotne z zegarka Garmin?
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
-              Garmin Connect nie zezwala zewnętrznym aplikacjom na logowanie hasłem użytkownika (wymaga
-              firmowych kluczy partnerskich{' '}
-              <code className="font-mono text-slate-800">GARMIN_CLIENT_ID</code> /{' '}
-              <code className="font-mono text-slate-800">GARMIN_CLIENT_SECRET</code> w Sekretach).
-              Jako zawodnik najwygodniej zsynchronizujesz prawdziwe dane (sen, HRV, tętno
-              spoczynkowe, kroki, stres, wagę) bez podawania hasła Garmina: w{' '}
-              <strong>Intervals.icu → Ustawienia → Garmin Connect</strong> zaznacz{' '}
-              <em>Download wellness data</em> i kliknij{' '}
-              <strong>Zaciągnij wellness z Intervals.icu</strong>, albo zaimportuj pliki{' '}
+              Garmin nie wydaje prywatnych kluczy API — oficjalny dostęp mają tylko zatwierdzeni
+              partnerzy biznesowi. Najprościej: w{' '}
+              <strong>Intervals.icu → Settings → Garmin Connect</strong> połącz konto i zaznacz{' '}
+              <em>Download wellness data</em>, a potem połącz Intervals.icu kluczem API w zakładce
+              Intervals.icu. Wtedy kliknij <strong>Zaciągnij wellness z Intervals.icu</strong>.
+              Możesz też zaimportować pliki{' '}
               <code className="font-mono text-slate-800">UDSFile_*.json</code> /{' '}
               <code className="font-mono text-slate-800">sleepData_*.json</code> /{' '}
               <code className="font-mono text-slate-800">.csv</code> z eksportu Garmin Connect.

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { User } from 'firebase/auth';
-import { Activity, HeartPulse, LogOut, UserCheck } from 'lucide-react';
+import { Activity, HeartPulse, UserCheck } from 'lucide-react';
 import { CalendarPlannerView } from './components/CalendarPlannerView';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { AppTabId, DashboardOverview } from './components/DashboardOverview';
@@ -8,15 +7,8 @@ import { GarminHealthView } from './components/GarminHealthView';
 import { IntervalsAnalyticsView } from './components/IntervalsAnalyticsView';
 import { PlanSurveyView } from './components/PlanSurveyView';
 import { ProfileView } from './components/ProfileView';
-import { SignedOutLanding } from './components/SignedOutLanding';
 import { TrexModuleView } from './components/TrexModuleView';
 import { WorkoutLibraryView } from './components/WorkoutLibraryView';
-import {
-  googleSignIn,
-  initAuth,
-  logout,
-  reconnectGoogleCalendarToken,
-} from './services/firebase';
 import {
   createCalendarEvent,
   createTrexLog,
@@ -28,6 +20,7 @@ import {
   fetchTrexLogs,
   fetchUserPlans,
   fetchUserWorkouts,
+  LOCAL_USER_ID,
   saveAthleteProfile,
   saveGeneratedPlanAndEvents,
   saveHealthLogs,
@@ -35,14 +28,7 @@ import {
   seedDefaultWorkoutsForUser,
   updateCalendarEventDetails,
   updateCalendarEventStatus,
-  updateCalendarEventSyncIds,
 } from './services/firestoreStore';
-import {
-  deleteEventFromGoogleCalendar,
-  GoogleCalendarEventSummary,
-  listUpcomingGoogleCalendarEvents,
-  syncEventsToGoogleCalendar,
-} from './services/googleCalendar';
 import {
   fetchIntervalsDashboard,
   IntervalsDashboardResponse,
@@ -68,11 +54,8 @@ interface PendingConfirmAction {
 }
 
 export default function App() {
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const [user, setUser] = useState<User | null>(null);
-  const [calendarToken, setCalendarToken] = useState<string | null>(null);
-  const [isSigningIn, setIsSigningIn] = useState(false);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  // Aplikacja działa bez logowania – wszystkie dane są zapisywane w tej przeglądarce.
+  const user = { uid: LOCAL_USER_ID };
 
   const [activeTab, setActiveTab] = useState<AppTabId>('kokpit');
   const [dataSubTab, setDataSubTab] = useState<'garmin' | 'intervals'>('garmin');
@@ -88,9 +71,6 @@ export default function App() {
   const [intervalsData, setIntervalsData] = useState<IntervalsDashboardResponse | null>(null);
   const [loadingIntervals, setLoadingIntervals] = useState(false);
   const [syncingIntervals, setSyncingIntervals] = useState(false);
-
-  const [googleEvents, setGoogleEvents] = useState<GoogleCalendarEventSummary[]>([]);
-  const [syncingGoogle, setSyncingGoogle] = useState(false);
 
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmAction | null>(null);
@@ -127,14 +107,13 @@ export default function App() {
   }, []);
 
   const loadWorkspaceData = useCallback(
-    async (signedInUser: User) => {
+    async (signedInUser: { uid: string }) => {
       setLoadingWorkspace(true);
       try {
         let userProfile = await fetchAthleteProfile(signedInUser.uid);
         if (!userProfile) {
           const defaultProfile: Omit<AthleteProfile, 'uid'> = {
-            email: signedInUser.email || undefined,
-            displayName: signedInUser.displayName || 'Kolarz',
+            displayName: 'Kolarz',
             gender: 'mezczyzna',
             heightCm: 178,
             weightKg: 74,
@@ -147,7 +126,7 @@ export default function App() {
             primaryGoal: 'ftp',
             weeklyFrequency: 4,
             preferredDays: [2, 4, 6, 7],
-            autoSyncGoogleCalendar: true,
+            autoSyncGoogleCalendar: false,
           };
           await saveAthleteProfile(signedInUser.uid, defaultProfile, true);
           userProfile = { uid: signedInUser.uid, ...defaultProfile };
@@ -181,128 +160,11 @@ export default function App() {
   );
 
   useEffect(() => {
-    const unsub = initAuth((authUser, token) => {
-      setUser(authUser);
-      setCalendarToken(token);
-      setIsCheckingAuth(false);
-      if (authUser) {
-        void loadWorkspaceData(authUser);
-        void loadIntervals();
-      } else {
-        setProfile(null);
-        setWorkouts([]);
-        setPlans([]);
-        setCalendarEvents([]);
-        setTrexLogs([]);
-        setHealthLogs([]);
-        setGoogleEvents([]);
-      }
-    });
-    return unsub;
+    void loadWorkspaceData({ uid: LOCAL_USER_ID });
+    void loadIntervals();
   }, [loadWorkspaceData, loadIntervals]);
 
-  const handleLogin = async () => {
-    setIsSigningIn(true);
-    setAuthNotice(null);
-    try {
-      const { user: signedInUser, accessToken } = await googleSignIn();
-      setUser(signedInUser);
-      setCalendarToken(accessToken);
-      await loadWorkspaceData(signedInUser);
-      await loadIntervals();
-    } catch (err) {
-      console.error('Login error:', err);
-      setAuthNotice(
-        'Logowanie zostało przerwane lub zablokowane przez przeglądarkę. Zezwól na wyskakujące okna i spróbuj ponownie.'
-      );
-    } finally {
-      setIsSigningIn(false);
-    }
-  };
-
-  const ensureGoogleToken = async (): Promise<string | null> => {
-    if (calendarToken) return calendarToken;
-    try {
-      const token = await reconnectGoogleCalendarToken();
-      setCalendarToken(token);
-      return token;
-    } catch {
-      showToast('err', 'Nie udało się uzyskać uprawnień do Kalendarza Google.');
-      return null;
-    }
-  };
-
-  const handleFetchGoogleEvents = async () => {
-    const token = await ensureGoogleToken();
-    if (!token) return;
-    try {
-      const now = new Date();
-      const max = new Date();
-      max.setDate(max.getDate() + 30);
-      const list = await listUpcomingGoogleCalendarEvents(
-        token,
-        now.toISOString(),
-        max.toISOString()
-      );
-      setGoogleEvents(list);
-      showToast('ok', `Pobrano ${list.length} wydarzeń z Kalendarza Google.`);
-    } catch (err) {
-      if (err instanceof Error && err.message === 'GOOGLE_TOKEN_EXPIRED') {
-        setCalendarToken(null);
-        showToast('err', 'Sesja Kalendarza Google wygasła. Kliknij ponownie, aby odnowić dostęp.');
-      } else {
-        showToast('err', err instanceof Error ? err.message : 'Błąd odczytu Kalendarza Google.');
-      }
-    }
-  };
-
-  const executeGoogleSync = async (eventsToSync: CalendarWorkoutEvent[]) => {
-    if (!user) return;
-    const token = await ensureGoogleToken();
-    if (!token) return;
-    setSyncingGoogle(true);
-    try {
-      const synced = await syncEventsToGoogleCalendar(token, eventsToSync);
-      for (const item of synced) {
-        await updateCalendarEventSyncIds(user.uid, item.localEventId, {
-          googleCalendarEventId: item.googleEventId,
-        });
-      }
-      setCalendarEvents((prev) =>
-        prev.map((ev) => {
-          const match = synced.find((s) => s.localEventId === ev.id);
-          return match ? { ...ev, googleCalendarEventId: match.googleEventId } : ev;
-        })
-      );
-      showToast('ok', `Zsynchronizowano ${synced.length} treningów z Kalendarzem Google.`);
-      await handleFetchGoogleEvents();
-    } catch (err) {
-      if (err instanceof Error && err.message === 'GOOGLE_TOKEN_EXPIRED') {
-        setCalendarToken(null);
-        showToast('err', 'Sesja Kalendarza Google wygasła. Spróbuj ponownie.');
-      } else {
-        showToast('err', err instanceof Error ? err.message : 'Błąd synchronizacji z Google.');
-      }
-    } finally {
-      setSyncingGoogle(false);
-    }
-  };
-
-  const requestGoogleSyncWithConfirmation = (eventsToSync: CalendarWorkoutEvent[]) => {
-    if (eventsToSync.length === 0) return;
-    setPendingConfirm({
-      title: 'Synchronizacja z Kalendarzem Google',
-      description: `Czy zapisać lub zaktualizować ${eventsToSync.length} treningów w Twoim podstawowym Kalendarzu Google?`,
-      details: eventsToSync.slice(0, 10).map((e) => `${e.date} · ${e.title} (${e.durationMin} min)`),
-      confirmLabel: 'Synchronizuj z Google',
-      run: async () => {
-        await executeGoogleSync(eventsToSync);
-      },
-    });
-  };
-
   const handleSaveWorkout = async (workout: TrainerWorkout, isNew: boolean) => {
-    if (!user) return;
     const withOwner = { ...workout, ownerId: user.uid };
     await saveUserWorkout(user.uid, withOwner, isNew);
     setWorkouts((prev) => {
@@ -313,7 +175,6 @@ export default function App() {
   };
 
   const handleDeleteWorkout = async (workoutId: string) => {
-    if (!user) return;
     const target = workouts.find((w) => w.id === workoutId);
     setPendingConfirm({
       title: 'Usunąć własny trening?',
@@ -329,7 +190,6 @@ export default function App() {
   };
 
   const handleScheduleWorkout = async (workout: TrainerWorkout, date: string) => {
-    if (!user) return;
     const newEv: CalendarWorkoutEvent = {
       id: `ev_${Date.now()}`,
       ownerId: user.uid,
@@ -346,34 +206,11 @@ export default function App() {
     await createCalendarEvent(user.uid, newEv);
     setCalendarEvents((prev) => [...prev, newEv].sort((a, b) => a.date.localeCompare(b.date)));
     showToast('ok', `Zaplanowano „${workout.title}” na ${date}.`);
-
-    if (profile?.autoSyncGoogleCalendar && calendarToken) {
-      requestGoogleSyncWithConfirmation([newEv]);
-    }
   };
-
-  if (isCheckingAuth) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-sm text-slate-600 font-medium">Ładowanie przestrzeni treningowej...</div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <SignedOutLanding
-        onSignIn={handleLogin}
-        isSigningIn={isSigningIn}
-        notice={authNotice}
-      />
-    );
-  }
 
   const activeProfile: AthleteProfile = profile || {
     uid: user.uid,
-    email: user.email || undefined,
-    displayName: user.displayName || 'Kolarz',
+    displayName: 'Kolarz',
     gender: 'mezczyzna',
     heightCm: 178,
     weightKg: 74,
@@ -386,7 +223,7 @@ export default function App() {
     primaryGoal: 'ftp',
     weeklyFrequency: 4,
     preferredDays: [2, 4, 6, 7],
-    autoSyncGoogleCalendar: true,
+    autoSyncGoogleCalendar: false,
   };
 
   const handleSaveProfileEditor = async (nextProfile: Omit<AthleteProfile, 'uid'>) => {
@@ -399,7 +236,7 @@ export default function App() {
     survey: PlanSurveyInput,
     plan: TrainingPlan,
     events: CalendarWorkoutEvent[],
-    syncGoogleCalendar: boolean
+    _syncGoogleCalendar: boolean
   ) => {
     try {
       const updatedProfile: Omit<AthleteProfile, 'uid'> = {
@@ -417,7 +254,7 @@ export default function App() {
         primaryGoal: survey.goal,
         weeklyFrequency: survey.weeklyFrequency,
         preferredDays: survey.preferredDays,
-        autoSyncGoogleCalendar: syncGoogleCalendar,
+        autoSyncGoogleCalendar: false,
       };
       await saveAthleteProfile(user.uid, updatedProfile, !profile);
       setProfile({ uid: user.uid, ...updatedProfile });
@@ -427,10 +264,6 @@ export default function App() {
       setCalendarEvents((prev) => [...prev, ...events].sort((a, b) => a.date.localeCompare(b.date)));
       navigateToTab('kalendarz');
       showToast('ok', `Wygenerowano plan (${events.length} sesji) i zapisano w kalendarzu.`);
-
-      if (syncGoogleCalendar && events.length > 0) {
-        requestGoogleSyncWithConfirmation(events.slice(0, 20));
-      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Błąd zapisu planu w bazie.';
       showToast('err', msg);
@@ -441,18 +274,10 @@ export default function App() {
   const handleDeleteCalendarEvent = (ev: CalendarWorkoutEvent) => {
     setPendingConfirm({
       title: 'Usunąć trening z kalendarza?',
-      description: ev.googleCalendarEventId
-        ? `Usunięcie sesji „${ev.title}” (${ev.date}) usunie ją z VeloLab oraz z Twojego Kalendarza Google.`
-        : `Czy na pewno usunąć zaplanowaną sesję „${ev.title}” (${ev.date})?`,
+      description: `Czy na pewno usunąć zaplanowaną sesję „${ev.title}” (${ev.date})?`,
       confirmLabel: 'Usuń z kalendarza',
       destructive: true,
       run: async () => {
-        if (ev.googleCalendarEventId) {
-          const token = await ensureGoogleToken();
-          if (token) {
-            await deleteEventFromGoogleCalendar(token, ev.googleCalendarEventId);
-          }
-        }
         await deleteCalendarEvent(user.uid, ev.id);
         setCalendarEvents((prev) => prev.filter((item) => item.id !== ev.id));
         showToast('ok', 'Usunięto sesję z kalendarza.');
@@ -498,7 +323,7 @@ export default function App() {
     };
     await saveAthleteProfile(user.uid, nextProfile, !profile);
     setProfile({ uid: user.uid, ...nextProfile });
-    showToast('ok', 'Zaktualizowano wagę / tętno spoczynkowe / VO2max w profilu z Garmin Connect.');
+    showToast('ok', 'Zaktualizowano wagę / tętno spoczynkowe / VO2max w profilu.');
   };
 
   const navTabs: Array<{ id: AppTabId; label: string }> = [
@@ -596,7 +421,7 @@ export default function App() {
             workouts={workouts}
             trexLogs={trexLogs}
             latestHealth={latestHealth}
-            googleConnected={Boolean(calendarToken)}
+            googleConnected={false}
             onNavigate={navigateToTab}
             onCompleteEvent={async (eventId) => {
               await updateCalendarEventStatus(user.uid, eventId, 'completed');
@@ -619,17 +444,17 @@ export default function App() {
             uid={user.uid}
             profile={activeProfile}
             workouts={workouts}
-            googleCalendarConnected={Boolean(calendarToken)}
+            googleCalendarConnected={false}
             onGenerateAndSavePlan={handleGenerateAndSavePlan}
           />
         ) : activeTab === 'kalendarz' ? (
           <CalendarPlannerView
             events={calendarEvents}
             workouts={workouts}
-            googleEvents={googleEvents}
-            googleConnected={Boolean(calendarToken)}
+            googleEvents={[]}
+            googleConnected={false}
             intervalsConfigured={Boolean(intervalsData?.configured)}
-            syncingGoogle={syncingGoogle}
+            syncingGoogle={false}
             syncingIntervals={syncingIntervals}
             onUpdateStatus={async (eventId, status) => {
               await updateCalendarEventStatus(user.uid, eventId, status);
@@ -659,8 +484,8 @@ export default function App() {
               );
               showToast('ok', `Dodano „${created.title}” na ${created.date}.`);
             }}
-            onRequestGoogleSync={requestGoogleSyncWithConfirmation}
-            onRequestGoogleFetch={handleFetchGoogleEvents}
+            onRequestGoogleSync={() => undefined}
+            onRequestGoogleFetch={async () => undefined}
             onPushToIntervals={handlePushToIntervals}
           />
         ) : activeTab === 'dane' ? (
@@ -767,21 +592,13 @@ export default function App() {
           >
             <UserCheck className="w-3.5 h-3.5" />
             <span>
-              {activeProfile.displayName || user.email} · {activeProfile.heightCm || 178} cm ·{' '}
+              {activeProfile.displayName || 'Kolarz'} · {activeProfile.heightCm || 178} cm ·{' '}
               {activeProfile.weightKg} kg · {activeProfile.ftpWatts} W (
               {(activeProfile.ftpWatts / Math.max(35, activeProfile.weightKg)).toFixed(2)} W/kg) —
               Edytuj profil
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-medium cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Wyloguj</span>
-          </button>
         </div>
       </footer>
 

@@ -531,15 +531,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
 
-            <label className="flex items-center gap-3 text-sm text-slate-800 cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={autoSyncGoogleCalendar}
-                onChange={(e) => setAutoSyncGoogleCalendar(e.target.checked)}
-                className="w-4 h-4 accent-orange-600 rounded"
-              />
-              <span>Domyślnie synchronizuj nowe plany i treningi z Kalendarzem Google</span>
-            </label>
           </div>
 
           <div className="pt-2">

@@ -16,40 +16,23 @@ export function isTrustedOAuthOrigin(origin: string): boolean {
   return origin === window.location.origin;
 }
 
+// Bezpośrednie API Garmin Connect wymaga serwera i kluczy partnerskich Garmina,
+// których ta statyczna wersja aplikacji nie ma. Dane z zegarka trafiają przez Intervals.icu
+// albo z importu plików eksportu Garmin Connect.
 export async function fetchGarminStatus(): Promise<GarminStatusResponse> {
-  const res = await fetch('/api/garmin/status', { credentials: 'include' });
-  if (!res.ok) return { configured: false, connected: false };
-  return (await res.json()) as GarminStatusResponse;
+  return { configured: false, connected: false };
 }
 
 export async function fetchGarminAuthUrl(): Promise<string> {
-  const res = await fetch('/api/auth/garmin/url', { credentials: 'include' });
-  const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-  if (!res.ok || !body.url) {
-    throw new Error(body.error || 'Nie udało się pobrać adresu autoryzacji Garmin Connect.');
-  }
-  return body.url;
+  throw new Error('Bezpośrednie połączenie z Garmin Connect nie jest dostępne. Użyj Intervals.icu.');
 }
 
 export async function fetchGarminHealthMetrics(): Promise<GarminHealthResponse> {
-  const res = await fetch('/api/garmin/health', { credentials: 'include' });
-  const body = (await res.json().catch(() => ({}))) as GarminHealthResponse;
-  if (!res.ok && !body.configured) {
-    return { configured: false, connected: false, metrics: [] };
-  }
-  return {
-    configured: Boolean(body.configured),
-    connected: Boolean(body.connected),
-    metrics: Array.isArray(body.metrics) ? body.metrics : [],
-    error: body.error,
-  };
+  return { configured: false, connected: false, metrics: [] };
 }
 
 export async function logoutGarmin(): Promise<void> {
-  await fetch('/api/auth/garmin/logout', {
-    method: 'POST',
-    credentials: 'include',
-  });
+  // brak sesji serwerowej
 }
 
 export function convertIntervalsWellnessToGarminHealth(

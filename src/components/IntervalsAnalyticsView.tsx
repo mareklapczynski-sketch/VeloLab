@@ -1,6 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Activity, FileSpreadsheet, RefreshCw, TrendingUp } from 'lucide-react';
-import { IntervalsDashboardResponse, parseIntervalsCsv } from '../services/intervalsService';
+import { Activity, FileSpreadsheet, KeyRound, LogOut, RefreshCw, TrendingUp } from 'lucide-react';
+import {
+  clearIntervalsCredentials,
+  IntervalsDashboardResponse,
+  parseIntervalsCsv,
+  saveIntervalsCredentials,
+  testIntervalsCredentials,
+} from '../services/intervalsService';
 import {
   AthleteProfile,
   CalendarWorkoutEvent,
@@ -28,6 +34,36 @@ export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [csvActivities, setCsvActivities] = useState<IntervalsActivity[]>([]);
   const [csvNotice, setCsvNotice] = useState<string | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [athleteIdInput, setAthleteIdInput] = useState('');
+  const [connecting, setConnecting] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  const handleConnectIntervals = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const creds = { apiKey: apiKeyInput.trim(), athleteId: athleteIdInput.trim() || '0' };
+    if (!creds.apiKey) {
+      setConnectError('Wklej klucz API z Intervals.icu.');
+      return;
+    }
+    setConnecting(true);
+    setConnectError(null);
+    const test = await testIntervalsCredentials(creds);
+    if (!test.ok) {
+      setConnectError(test.error || 'Nie udało się połączyć z Intervals.icu.');
+      setConnecting(false);
+      return;
+    }
+    saveIntervalsCredentials(creds);
+    setApiKeyInput('');
+    setConnecting(false);
+    await onRefresh();
+  };
+
+  const handleDisconnectIntervals = async () => {
+    clearIntervalsCredentials();
+    await onRefresh();
+  };
 
   const activities: IntervalsActivity[] = useMemo(() => {
     if (intervalsData?.activities && intervalsData.activities.length > 0) {
@@ -186,30 +222,82 @@ export const IntervalsAnalyticsView: React.FC<IntervalsAnalyticsViewProps> = ({
         </div>
       </div>
 
-      {/* Intervals.icu Server Integration Status */}
+      {/* Intervals.icu – połączenie kluczem API (zapisanym tylko w tej przeglądarce) */}
       {intervalsData && !intervalsData.configured && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <form
+          onSubmit={handleConnectIntervals}
+          className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+        >
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Połączenie bezpośrednie z serwerem Intervals.icu
+            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-orange-600" />
+              Połącz Intervals.icu kluczem API
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
-              Aby automatycznie pobierać i wysyłać treningi przez serwerowe API Intervals.icu, ustaw
-              zmienne środowiskowe <code className="font-mono text-slate-800">INTERVALS_ICU_API_KEY</code>{' '}
-              oraz <code className="font-mono text-slate-800">INTERVALS_ICU_ATHLETE_ID</code> w panelu
-              Sekretów. Możesz też w każdej chwili wgrać plik{' '}
-              <code className="font-mono text-slate-800">activities.csv</code> wyeksportowany z
-              Intervals.icu.
+              W Intervals.icu wejdź w <strong>Settings → Developer Settings</strong>, wygeneruj{' '}
+              <em>API Key</em> i wklej go poniżej. ID zawodnika (np.{' '}
+              <code className="font-mono text-slate-800">i12345</code>) widać w tym samym miejscu —
+              możesz zostawić puste. Klucz zapisuje się tylko w tej przeglądarce. Dane z zegarka
+              Garmin (sen, HRV, tętno spoczynkowe) trafią tu przez Intervals.icu, jeśli w jego
+              ustawieniach połączysz Garmin Connect.
             </p>
           </div>
-          <a
-            href="https://intervals.icu/settings"
-            target="_blank"
-            rel="noreferrer"
-            className="px-3.5 py-2 text-xs font-medium border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 self-start md:self-auto"
+          <div className="flex flex-col md:flex-row gap-3">
+            <input
+              type="password"
+              autoComplete="off"
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder="Klucz API Intervals.icu"
+              className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+            />
+            <input
+              type="text"
+              autoComplete="off"
+              value={athleteIdInput}
+              onChange={(e) => setAthleteIdInput(e.target.value)}
+              placeholder="ID zawodnika (opcjonalnie)"
+              className="md:w-56 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+            />
+            <button
+              type="submit"
+              disabled={connecting}
+              className="px-4 py-2 text-sm font-medium bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50 whitespace-nowrap"
+            >
+              {connecting ? 'Sprawdzanie...' : 'Połącz'}
+            </button>
+            <a
+              href="https://intervals.icu/settings"
+              target="_blank"
+              rel="noreferrer"
+              className="px-3.5 py-2 text-sm font-medium border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 whitespace-nowrap text-center"
+            >
+              Ustawienia Intervals.icu
+            </a>
+          </div>
+          {connectError && <p className="text-xs text-rose-700">{connectError}</p>}
+        </form>
+      )}
+
+      {intervalsData?.configured && (
+        <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-slate-700">
+            Połączono z Intervals.icu
+            {intervalsData.athlete?.name ? (
+              <>
+                {' '}jako <strong>{intervalsData.athlete.name}</strong>
+              </>
+            ) : null}
+            .
+          </p>
+          <button
+            type="button"
+            onClick={handleDisconnectIntervals}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-300 text-slate-600 rounded-lg hover:bg-slate-50"
           >
-            Ustawienia Intervals.icu
-          </a>
+            <LogOut className="w-3.5 h-3.5" />
+            Rozłącz
+          </button>
         </div>
       )}
 
