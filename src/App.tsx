@@ -333,7 +333,13 @@ export default function App() {
           if (!silent) showToast('err', res.error);
           return;
         }
-        const pulled = mapIntervalsWorkouts(user.uid, res.events, res.activities);
+        const storedProfile = await fetchAthleteProfile(user.uid);
+        const pulled = mapIntervalsWorkouts(
+          user.uid,
+          res.events,
+          res.activities,
+          storedProfile?.ftpWatts || 225
+        );
         const current = await fetchCalendarEvents(user.uid);
         const pulledIds = new Set(pulled.map((e) => e.id));
         const rideDates = new Set(pulled.filter((e) => e.type === 'cycling').map((e) => e.date));

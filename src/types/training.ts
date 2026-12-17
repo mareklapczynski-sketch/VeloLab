@@ -126,6 +126,8 @@ export interface CalendarWorkoutEvent {
   source?: 'intervals';
   /** Pełny opis/kroki treningu z Intervals.icu. */
   intervalsDescription?: string;
+  /** Kroki treningu z Intervals.icu przeliczone na % FTP (do wykresu). */
+  workoutSteps?: WorkoutInterval[];
   /** Wykonana aktywność sparowana z treningiem (Intervals.icu). */
   completedActivity?: {
     id: string;
@@ -180,6 +182,8 @@ export interface IntervalsEventItem {
   icu_training_load?: number;
   moving_time?: number;
   paired_activity_id?: string | null;
+  /** Strukturalne kroki treningu (Intervals.icu). */
+  workout_doc?: unknown;
   external_id?: string | null;
 }
 

@@ -6,6 +6,7 @@ import {
   TrainerWorkout,
 } from '../types/training';
 import { exportWorkoutToIntervalsDescription } from '../utils/exporters';
+import { parseIntervalsWorkout } from '../utils/intervalsWorkoutParser';
 
 export interface IntervalsDashboardResponse {
   configured: boolean;
@@ -193,7 +194,8 @@ const STRENGTH_TYPES = ['WeightTraining', 'Workout', 'Yoga', 'Pilates'];
 export function mapIntervalsWorkouts(
   uid: string,
   events: IntervalsEventItem[],
-  activities: IntervalsActivity[]
+  activities: IntervalsActivity[],
+  ftpWatts: number
 ): CalendarWorkoutEvent[] {
   const usedActivities = new Set<string>();
   const isRide = (t?: string) => !t || /ride/i.test(t);
@@ -230,6 +232,7 @@ export function mapIntervalsWorkouts(
       targetTss: Math.round(e.icu_training_load ?? 0),
       status: act ? 'completed' : 'planned',
       intervalsDescription: e.description ? e.description.slice(0, 4000) : undefined,
+      workoutSteps: strength ? undefined : parseIntervalsWorkout(e.workout_doc, e.description, ftpWatts),
       completedActivity: act
         ? {
             id: String(act.id),

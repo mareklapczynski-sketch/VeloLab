@@ -59,9 +59,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   const nextWorkoutEvent =
     calendarEvents.find((e) => e.date >= todayIso && e.status === 'planned') || null;
-  const matchedWorkout = nextWorkoutEvent?.workoutId
-    ? workouts.find((w) => w.id === nextWorkoutEvent.workoutId)
-    : workouts[0];
+  // Wykres tylko z kroków tej konkretnej jednostki – nigdy z przypadkowego treningu z bazy.
+  const chartIntervals =
+    nextWorkoutEvent?.workoutSteps && nextWorkoutEvent.workoutSteps.length > 0
+      ? nextWorkoutEvent.workoutSteps
+      : nextWorkoutEvent?.workoutId
+        ? workouts.find((w) => w.id === nextWorkoutEvent.workoutId)?.intervals
+        : undefined;
 
   const weekAhead = (() => {
     const d = new Date();
@@ -170,9 +174,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 </button>
               </div>
 
-              {matchedWorkout && nextWorkoutEvent.type === 'cycling' && (
+              {chartIntervals && chartIntervals.length > 0 && nextWorkoutEvent.type === 'cycling' && (
                 <WorkoutChart
-                  intervals={matchedWorkout.intervals}
+                  intervals={chartIntervals}
                   ftpWatts={profile.ftpWatts}
                   height={165}
                 />

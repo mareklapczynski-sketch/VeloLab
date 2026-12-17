@@ -20,6 +20,7 @@ import {
   TrainerWorkout,
 } from '../types/training';
 import { LibraryExerciseList } from './LibraryExerciseList';
+import { WorkoutChart } from './WorkoutChart';
 import { StrengthSessionGuide } from './StrengthSessionGuide';
 import { exportEventsToIcs, triggerFileDownload } from '../utils/exporters';
 
@@ -553,6 +554,9 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                         {selectedEvent.targetTss ? ` · ${selectedEvent.targetTss} TSS` : ''}
                       </span>
                     </div>
+                    {selectedEvent.workoutSteps && selectedEvent.workoutSteps.length > 0 && (
+                      <WorkoutChart intervals={selectedEvent.workoutSteps} ftpWatts={ftpWatts} height={150} />
+                    )}
                     {act && (
                       <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
                         <div className="font-semibold">✓ Wykonano: {act.name}</div>
