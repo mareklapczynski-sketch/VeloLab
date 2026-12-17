@@ -12,7 +12,14 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { GoogleCalendarEventSummary } from '../services/googleCalendar';
-import { CalendarWorkoutEvent, TrainerWorkout } from '../types/training';
+import { getPlanDay } from '../data/studio260Plan';
+import {
+  CalendarWorkoutEvent,
+  IntervalsActivity,
+  IntervalsEventItem,
+  TrainerWorkout,
+} from '../types/training';
+import { StrengthSessionGuide } from './StrengthSessionGuide';
 import { exportEventsToIcs, triggerFileDownload } from '../utils/exporters';
 
 interface CalendarPlannerViewProps {
@@ -41,6 +48,15 @@ interface CalendarPlannerViewProps {
   onRequestGoogleSync: (eventsToSync: CalendarWorkoutEvent[]) => void;
   onRequestGoogleFetch: () => Promise<void>;
   onPushToIntervals: (eventsToSync: CalendarWorkoutEvent[]) => Promise<void>;
+  ftpWatts: number;
+  intervalsActivities?: IntervalsActivity[];
+  intervalsEvents?: IntervalsEventItem[];
+}
+
+function formatDuration(sec?: number): string {
+  if (!sec) return '';
+  const m = Math.round(sec / 60);
+  return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m}m`;
 }
 
 const DAY_HEADERS = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'];
@@ -74,6 +90,9 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
   onRequestGoogleSync,
   onRequestGoogleFetch,
   onPushToIntervals,
+  ftpWatts,
+  intervalsActivities = [],
+  intervalsEvents = [],
 }) => {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -136,6 +155,45 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
     }
     return map;
   }, [events]);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  // Wykonane jazdy z Intervals.icu (co faktycznie było) oraz plan z kalendarza Intervals.icu
+  const intervalsByDate = useMemo(() => {
+    const map = new Map<
+      string,
+      Array<{ key: string; label: string; meta: string; kind: 'done' | 'planned' }>
+    >();
+    const push = (date: string, item: { key: string; label: string; meta: string; kind: 'done' | 'planned' }) => {
+      const arr = map.get(date) || [];
+      arr.push(item);
+      map.set(date, arr);
+    };
+    for (const a of intervalsActivities) {
+      const date = a.start_date_local.slice(0, 10);
+      const load = a.icu_training_load ? ` · ${Math.round(a.icu_training_load)} TSS` : '';
+      const watts = a.icu_weighted_avg_watts ? ` · NP ${Math.round(a.icu_weighted_avg_watts)} W` : '';
+      push(date, {
+        key: `act_${a.id}`,
+        label: a.name,
+        meta: `${formatDuration(a.moving_time)}${load}${watts}`,
+        kind: 'done',
+      });
+    }
+    for (const e of intervalsEvents) {
+      if (e.category !== 'WORKOUT') continue;
+      const date = e.start_date_local.slice(0, 10);
+      // jeśli ten dzień ma już trening kolarski w VeloLab, nie dublujemy wpisu
+      if ((eventsByDate.get(date) || []).some((ev) => ev.type === 'cycling')) continue;
+      push(date, {
+        key: `ev_${e.id}`,
+        label: e.name,
+        meta: `${formatDuration(e.moving_time)}${e.icu_training_load ? ` · ${e.icu_training_load} TSS` : ''}`,
+        kind: 'planned',
+      });
+    }
+    return map;
+  }, [intervalsActivities, intervalsEvents, eventsByDate]);
 
   const prevMonth = () => {
     if (month === 0) {
@@ -312,6 +370,15 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 border-b border-slate-200 text-[11px] text-slate-600">
+          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-orange-200 border border-orange-300" />Rower (plan)</span>
+          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-sky-200 border border-sky-300" />Siłowy Trex</span>
+          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-200 border border-emerald-300" />Oznaczony jako wykonany</span>
+          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-600" />Jazda z Intervals.icu</span>
+          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-violet-200 border border-violet-300" />Plan z Intervals.icu</span>
+          <span className="text-slate-400">Wyblakłe = minione, nieodhaczone</span>
+        </div>
+
         <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
           {DAY_HEADERS.map((d) => (
             <div key={d} className="py-2 text-center text-xs font-semibold text-slate-500">
@@ -366,19 +433,38 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                       className={`w-full text-left px-2 py-1 rounded text-[11px] border transition-colors ${
                         ev.status === 'completed'
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                          : ev.type === 'trex'
-                            ? 'bg-sky-50 border-sky-200 text-sky-900'
-                            : 'bg-orange-50/80 border-orange-200 text-slate-900'
-                      }`}
+                          : ev.status === 'skipped'
+                            ? 'bg-slate-50 border-slate-200 text-slate-400 line-through'
+                            : ev.type === 'trex'
+                              ? 'bg-sky-50 border-sky-200 text-sky-900'
+                              : 'bg-orange-50/80 border-orange-200 text-slate-900'
+                      } ${ev.date < todayIso && ev.status === 'planned' ? 'opacity-60' : ''}`}
                     >
                       <div className="font-semibold truncate">{ev.title}</div>
                       <div className="font-mono-tabular text-[10px] text-slate-600 flex items-center justify-between">
                         <span>
                           {ev.durationMin}m · {ev.targetTss} TSS
                         </span>
-                        {ev.googleCalendarEventId && <span>GCal</span>}
+                        {ev.strengthSession && <span>Sesja {ev.strengthSession}</span>}
                       </div>
                     </button>
+                  ))}
+                  {(intervalsByDate.get(dateIso) || []).map((item) => (
+                    <div
+                      key={item.key}
+                      title={`${item.kind === 'done' ? 'Wykonane (Intervals.icu)' : 'Plan w Intervals.icu'}: ${item.label} ${item.meta}`}
+                      className={`px-2 py-1 rounded text-[11px] border ${
+                        item.kind === 'done'
+                          ? 'bg-emerald-600 border-emerald-700 text-white'
+                          : 'bg-violet-50 border-violet-200 text-violet-900'
+                      }`}
+                    >
+                      <div className="font-semibold truncate">
+                        {item.kind === 'done' ? '✓ ' : ''}
+                        {item.label}
+                      </div>
+                      <div className="font-mono-tabular text-[10px] opacity-80 truncate">{item.meta}</div>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -394,15 +480,20 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg bg-white border border-slate-200 rounded-xl p-6 space-y-5 shadow-xl">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white border border-slate-200 rounded-xl p-6 space-y-5 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs text-slate-500">
-                  {selectedEvent.type === 'trex' ? 'Sesja z taśmami TREX' : 'Trening na trenażerze'}
+                  {selectedEvent.type === 'trex' ? 'Trening siłowy z ekspanderami Trex' : 'Trening na trenażerze'}
+                  {' · '}
+                  {new Date(`${selectedEvent.date}T12:00:00`).toLocaleDateString('pl-PL', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  })}
                 </p>
-                <h3 className="font-display text-lg font-bold text-slate-900">
-                  Modyfikuj zaplanowaną sesję
-                </h3>
+                <h3 className="font-display text-lg font-bold text-slate-900">{selectedEvent.title}</h3>
               </div>
               <button
                 type="button"
@@ -415,6 +506,55 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                 Zamknij
               </button>
             </div>
+
+            {(() => {
+              const planDay = getPlanDay(selectedEvent.planDayId);
+              if (!planDay && !selectedEvent.strengthSession) return null;
+              return (
+                <div className="space-y-4">
+                  {planDay && (
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs text-slate-700">
+                      <p className="text-sm text-slate-900 leading-relaxed">{planDay.summary}</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                        <div>
+                          <div className="text-slate-500">{planDay.type === 'trex' ? 'Gumy' : 'Moc'}</div>
+                          <div className="font-mono-tabular font-semibold text-slate-900">
+                            {planDay.type === 'trex'
+                              ? planDay.power(ftpWatts).replace(/^Gumy?:\s*/, '')
+                              : planDay.power(ftpWatts)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">{planDay.type === 'trex' ? 'Tempo' : 'Kadencja'}</div>
+                          <div className="font-semibold text-slate-900">{planDay.cadence}</div>
+                        </div>
+                        <div>
+                          <div className="text-slate-500">Czas</div>
+                          <div className="font-mono-tabular font-semibold text-slate-900">
+                            {planDay.durationMin} min
+                          </div>
+                        </div>
+                      </div>
+                      <p>
+                        <span className="font-medium text-slate-900">Rozgrzewka: </span>
+                        {planDay.warmup}
+                      </p>
+                      <p>
+                        <span className="font-medium text-slate-900">Schłodzenie: </span>
+                        {planDay.cooldown}
+                      </p>
+                    </div>
+                  )}
+                  {selectedEvent.strengthSession && (
+                    <StrengthSessionGuide
+                      sessionKey={selectedEvent.strengthSession}
+                      week={planDay?.week}
+                      compact
+                    />
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="flex flex-wrap gap-2">
               <button
@@ -439,6 +579,17 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
                 className="px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200"
               >
                 Przywróć zaplanowany
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await onUpdateStatus(selectedEvent.id, 'skipped');
+                  setSelectedEvent(null);
+                  setEditDraft(null);
+                }}
+                className="px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200"
+              >
+                Pominięty
               </button>
             </div>
 

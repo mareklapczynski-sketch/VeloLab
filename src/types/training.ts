@@ -116,6 +116,10 @@ export interface CalendarWorkoutEvent {
   googleCalendarEventId?: string;
   intervalsEventId?: string;
   notes?: string;
+  /** Powiązanie z dniem planu Studio260 (src/data/studio260Plan.ts). */
+  planDayId?: string;
+  /** Sesja siłowa A/B – pokazuje listę ćwiczeń w szczegółach treningu. */
+  strengthSession?: 'A' | 'B';
 }
 
 export interface IntervalsActivity {

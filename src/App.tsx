@@ -30,6 +30,11 @@ import {
   updateCalendarEventStatus,
 } from './services/firestoreStore';
 import {
+  buildStudio260PlanAndEvents,
+  isStudio260Imported,
+  markStudio260Imported,
+} from './services/studio260Import';
+import {
   fetchIntervalsDashboard,
   IntervalsDashboardResponse,
   pushEventsToIntervalsIcu,
@@ -116,9 +121,9 @@ export default function App() {
             displayName: 'Kolarz',
             gender: 'mezczyzna',
             heightCm: 178,
-            weightKg: 74,
-            birthYear: 1990,
-            ftpWatts: 260,
+            weightKg: 84,
+            birthYear: 1979,
+            ftpWatts: 225,
             maxHr: 186,
             restingHr: 52,
             vo2max: 54,
@@ -138,6 +143,16 @@ export default function App() {
           userWorkouts = await seedDefaultWorkoutsForUser(signedInUser.uid);
         }
         setWorkouts(userWorkouts);
+
+        if (!isStudio260Imported()) {
+          const { plan, events } = buildStudio260PlanAndEvents(
+            signedInUser.uid,
+            userProfile.ftpWatts,
+            userProfile.weightKg
+          );
+          await saveGeneratedPlanAndEvents(signedInUser.uid, plan, events);
+          markStudio260Imported();
+        }
 
         const [userPlans, userEvents, userTrexLogs, userHealthLogs] = await Promise.all([
           fetchUserPlans(signedInUser.uid),
@@ -213,9 +228,9 @@ export default function App() {
     displayName: 'Kolarz',
     gender: 'mezczyzna',
     heightCm: 178,
-    weightKg: 74,
-    birthYear: 1990,
-    ftpWatts: 260,
+    weightKg: 84,
+    birthYear: 1979,
+    ftpWatts: 225,
     maxHr: 186,
     restingHr: 52,
     vo2max: 54,
@@ -487,6 +502,9 @@ export default function App() {
             onRequestGoogleSync={() => undefined}
             onRequestGoogleFetch={async () => undefined}
             onPushToIntervals={handlePushToIntervals}
+            ftpWatts={activeProfile.ftpWatts}
+            intervalsActivities={intervalsData?.activities || []}
+            intervalsEvents={intervalsData?.events || []}
           />
         ) : activeTab === 'dane' ? (
           <div className="space-y-6">
@@ -570,6 +588,7 @@ export default function App() {
         ) : (
           <TrexModuleView
             logs={trexLogs}
+            calendarEvents={calendarEvents}
             onLogSession={async (logInput) => {
               const created: TrexSessionLog = {
                 ...logInput,

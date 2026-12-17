@@ -1,16 +1,39 @@
 import React, { useMemo, useState } from 'react';
 import { Box, CheckCircle2, PlayCircle } from 'lucide-react';
 import { TREX_BANDS, TREX_EXERCISES } from '../data/trexExercises';
-import { TrexBandColor, TrexSessionLog } from '../types/training';
+import { getPlanDay, PLAN_DAYS, StrengthSessionKey } from '../data/studio260Plan';
+import { CalendarWorkoutEvent, TrexBandColor, TrexSessionLog } from '../types/training';
+import { StrengthSessionGuide } from './StrengthSessionGuide';
 import { TrexScene3D } from './TrexScene3D';
 import { TrexVideoPlayer } from './TrexVideoPlayer';
 
 interface TrexModuleViewProps {
   logs: TrexSessionLog[];
   onLogSession: (log: Omit<TrexSessionLog, 'id' | 'ownerId'>) => Promise<void>;
+  calendarEvents?: CalendarWorkoutEvent[];
 }
 
-export const TrexModuleView: React.FC<TrexModuleViewProps> = ({ logs, onLogSession }) => {
+export const TrexModuleView: React.FC<TrexModuleViewProps> = ({
+  logs,
+  onLogSession,
+  calendarEvents = [],
+}) => {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  // Najbliższa zaplanowana sesja siłowa z kalendarza (A lub B)
+  const nextStrength = useMemo(
+    () =>
+      calendarEvents
+        .filter((e) => e.strengthSession && e.date >= todayIso && e.status === 'planned')
+        .sort((a, b) => a.date.localeCompare(b.date))[0],
+    [calendarEvents, todayIso]
+  );
+  const [sessionTab, setSessionTab] = useState<StrengthSessionKey>(
+    nextStrength?.strengthSession || 'A'
+  );
+  const nextStrengthWeek =
+    getPlanDay(nextStrength?.planDayId)?.week ??
+    PLAN_DAYS.find((d) => d.date >= todayIso)?.week;
+
   const [selectedExId, setSelectedExId] = useState<string>(TREX_EXERCISES[0].id);
   const [viewTab, setViewTab] = useState<'3d' | 'video'>('3d');
   const [selectedBands, setSelectedBands] = useState<TrexBandColor[]>(
@@ -80,6 +103,35 @@ export const TrexModuleView: React.FC<TrexModuleViewProps> = ({ logs, onLogSessi
 
   return (
     <div className="space-y-6">
+      {/* Plan siłowy: ćwiczenia sesji A i B */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-bold text-slate-900">Plan siłowy — ćwiczenia</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {nextStrength
+                ? `Najbliższa sesja: ${nextStrength.title} · ${new Date(`${nextStrength.date}T12:00:00`).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })}`
+                : 'Dwie sesje obwodowe z ekspanderami Trex, wykonywane naprzemiennie (A w poniedziałek, B w piątek).'}
+            </p>
+          </div>
+          <div className="inline-flex rounded-lg bg-slate-100 p-1 self-start">
+            {(['A', 'B'] as StrengthSessionKey[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setSessionTab(k)}
+                className={`px-4 py-1.5 text-xs font-semibold rounded-md ${
+                  sessionTab === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                Sesja {k}
+              </button>
+            ))}
+          </div>
+        </div>
+        <StrengthSessionGuide key={sessionTab} sessionKey={sessionTab} week={nextStrengthWeek} />
+      </section>
+
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
