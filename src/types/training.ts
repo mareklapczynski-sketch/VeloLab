@@ -120,6 +120,8 @@ export interface CalendarWorkoutEvent {
   planDayId?: string;
   /** Sesja siłowa A/B – pokazuje listę ćwiczeń w szczegółach treningu. */
   strengthSession?: 'A' | 'B';
+  /** Ćwiczenia z planera siłowego (id z src/data/strengthLibrary.ts + dawkowanie). */
+  strengthExercises?: Array<{ exerciseId: string; prescription: string }>;
 }
 
 export interface IntervalsActivity {

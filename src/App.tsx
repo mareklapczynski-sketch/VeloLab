@@ -589,6 +589,27 @@ export default function App() {
           <TrexModuleView
             logs={trexLogs}
             calendarEvents={calendarEvents}
+            profile={activeProfile}
+            onAddPlannerSessions={async (newEvents, replaceIds) => {
+              for (const id of replaceIds) {
+                await deleteCalendarEvent(user.uid, id);
+              }
+              const stamp = Date.now();
+              const created: CalendarWorkoutEvent[] = newEvents.map((ev, i) => ({
+                ...ev,
+                id: `str_${stamp}_${i}`,
+                ownerId: user.uid,
+              }));
+              for (const ev of created) {
+                await createCalendarEvent(user.uid, ev);
+              }
+              setCalendarEvents((prev) =>
+                [...prev.filter((e) => !replaceIds.includes(e.id)), ...created].sort((a, b) =>
+                  a.date.localeCompare(b.date)
+                )
+              );
+              showToast('ok', `Dodano ${created.length} sesji siłowych do kalendarza.`);
+            }}
             onLogSession={async (logInput) => {
               const created: TrexSessionLog = {
                 ...logInput,

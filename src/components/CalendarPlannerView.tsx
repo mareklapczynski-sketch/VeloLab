@@ -19,6 +19,7 @@ import {
   IntervalsEventItem,
   TrainerWorkout,
 } from '../types/training';
+import { LibraryExerciseList } from './LibraryExerciseList';
 import { StrengthSessionGuide } from './StrengthSessionGuide';
 import { exportEventsToIcs, triggerFileDownload } from '../utils/exporters';
 
@@ -509,6 +510,14 @@ export const CalendarPlannerView: React.FC<CalendarPlannerViewProps> = ({
 
             {(() => {
               const planDay = getPlanDay(selectedEvent.planDayId);
+              if (selectedEvent.strengthExercises && selectedEvent.strengthExercises.length > 0) {
+                return (
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-semibold text-slate-900">Ćwiczenia</h4>
+                    <LibraryExerciseList exercises={selectedEvent.strengthExercises} />
+                  </div>
+                );
+              }
               if (!planDay && !selectedEvent.strengthSession) return null;
               return (
                 <div className="space-y-4">

@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Box, CheckCircle2, PlayCircle } from 'lucide-react';
 import { TREX_BANDS, TREX_EXERCISES } from '../data/trexExercises';
 import { getPlanDay, PLAN_DAYS, StrengthSessionKey } from '../data/studio260Plan';
-import { CalendarWorkoutEvent, TrexBandColor, TrexSessionLog } from '../types/training';
+import { AthleteProfile, CalendarWorkoutEvent, TrexBandColor, TrexSessionLog } from '../types/training';
+import { StrengthPlannerView } from './StrengthPlannerView';
 import { StrengthSessionGuide } from './StrengthSessionGuide';
 import { TrexScene3D } from './TrexScene3D';
 import { TrexVideoPlayer } from './TrexVideoPlayer';
@@ -11,12 +12,19 @@ interface TrexModuleViewProps {
   logs: TrexSessionLog[];
   onLogSession: (log: Omit<TrexSessionLog, 'id' | 'ownerId'>) => Promise<void>;
   calendarEvents?: CalendarWorkoutEvent[];
+  profile: AthleteProfile;
+  onAddPlannerSessions: (
+    events: Array<Omit<CalendarWorkoutEvent, 'id' | 'ownerId'>>,
+    replaceEventIds: string[]
+  ) => Promise<void>;
 }
 
 export const TrexModuleView: React.FC<TrexModuleViewProps> = ({
   logs,
   onLogSession,
   calendarEvents = [],
+  profile,
+  onAddPlannerSessions,
 }) => {
   const todayIso = new Date().toISOString().slice(0, 10);
   // Najbliższa zaplanowana sesja siłowa z kalendarza (A lub B)
@@ -131,6 +139,12 @@ export const TrexModuleView: React.FC<TrexModuleViewProps> = ({
         </div>
         <StrengthSessionGuide key={sessionTab} sessionKey={sessionTab} week={nextStrengthWeek} />
       </section>
+
+      <StrengthPlannerView
+        profile={profile}
+        calendarEvents={calendarEvents}
+        onAddToCalendar={onAddPlannerSessions}
+      />
 
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
